@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "osstore-origin.fullname" . }}-oa4mp-file-store
+  labels:
+    {{- include "osstore-origin.labels" . | nindent 4 }}
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: {{ .Values.volumes.oa4mpFileStore.storageClassName }}

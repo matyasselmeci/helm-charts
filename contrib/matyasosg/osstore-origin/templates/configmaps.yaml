@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "osstore-origin.fullname" . }}-config-d
+  labels:
+    {{- include "osstore-origin.labels" . | nindent 4 }}
+data:
+  00-server.yaml: |
+    ---
+    # Explicitly configure paths, ports, etc. so that we are immune to changes
+    # in Pelican's default configuration. For the most part, each value set here
+    # is either Pelican's current default value or was the default at some point
+    # in the past.
+    IssuerKeysDirectory: /etc/pelican/issuer-keys
+    Server:
+      TLSCertificateChain: /etc/pelican/certificates/tls.crt
+      TLSKey: /etc/pelican/certificates/tls.key
+      UIPasswordFile: /etc/pelican/server-web-passwd
+    OIDC:
+      ClientIDFile: /etc/pelican/oidc-client-id
+      ClientSecretFile: /etc/pelican/oidc-client-secret
+    Logging:
+      LogLocation: /var/log/pelican/pelican.log
+  10-osdf.yaml: |
+    ---
+    # Configure Pelican to join the Open Science Data Federation (OSDF).
+    Federation:
+      DiscoveryUrl: https://osg-htc.org
+  20-nrp.yaml: |
+    ---
+    # Enable the "shoveler" on NRP (Nautilus).
+    Shoveler:
+      Enable: true
+      URL: amqps://clever-turkey.rmq.cloudamqp.com/xrd-mon
+      AMQPExchange: shoveled-xrd
+      AMQPTokenLocation: /etc/pelican/shoveler/token
+
+  50-instance.yaml: |
+    ---
+    # We're using host networking so we have to pick ports that don't clash
+    # with existing services.
+    # For port choices, we're using the 'stashcache-new' GlobalNetworkPolicy from
+    # https://gitlab.nrp-nautilus.io/prp/calico/-/blob/master/policy_new.yaml
+
+    # Avoid conflicting with the other kennesaw origins (kennesaw-osstore-private,
+    # kennesaw-osstore-public, kennesaw-priv)
+
+    Server:
+      Hostname: {{ .Values.hostname }}
+      IssuerUrl: {{ include "osstore-origin.issuerUrl" . }}
+      WebPort: {{ .Values.webPort }}
+
+    # Configuration for OA4MP issuer (for writes)
+
+    Issuer:
+      GroupSource: "oidc"
+      AuthorizationTemplates:
+      - prefix: /
+        actions: [read, create, modify]
+        groups:
+        {{- toYaml .Values.namespaces.writeGroups | nindent 8 }}
+
+      {{- with .Values.namespaces.private }}
+      - prefix: /
+        actions: [read]
+        groups:
+        {{- toYaml .readGroups | nindent 8 }}
+      {{- end }}
+
+    # End OA4MP issuer configuration
+
+    Origin:
+      StorageType: "posix"
+      Port: {{ .Values.originPort }}
+
+      Exports:
+      {{- with .Values.namespaces.private }}
+        - FederationPrefix: "{{ .prefix }}"
+          Capabilities: ["Writes", "Listings","Reads", "DirectReads"]
+          StoragePrefix: "/mnt/origin{{ .prefix }}"
+          IssuerUrls: [{{ include "osstore-origin.issuerUrl" $ }}]
+      {{- end }}
+
+      {{- with .Values.namespaces.public }}
+        - FederationPrefix: "{{ .prefix }}"
+          Capabilities: ["Writes", "Listings","Reads", "DirectReads", "PublicReads"]
+          StoragePrefix: "/mnt/origin{{ .prefix }}"
+          IssuerUrls: [{{ include "osstore-origin.issuerUrl" $ }}]
+      {{- end }}
+
+      # Enable use of OA4MP issuer
+
+      EnableOIDC: true
+      EnableIssuer: true
+
+
+    ######################
+    # OSDF Configuration #
+    ######################
+
+    Xrootd:
+      # Topology Resource Name
+      Sitename: {{ .Values.xrootdSitename }}
+
+
+    ##########################
+    # Optional Configuration #
+    ##########################
+
+    Logging:
+      Level: {{ .Values.logging.level }}
+      {{- with .Values.logging.subLevels }}
+      Origin:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "osstore-origin.fullname" . }}-logrotate
+  labels:
+    {{- include "osstore-origin.labels" . | nindent 4 }}
+data:
+  pelican.logrotate: |
+    /var/log/pelican/*.log {
+        compress
+        copytruncate
+        size 500M
+        missingok
+        notifempty
+        rotate 10
+    }
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "osstore-origin.fullname" . }}-yaml
+  labels:
+    {{- include "osstore-origin.labels" . | nindent 4 }}
+data:
+  pelican.yaml: |
+    ---
+    # Use a single directory for all of Pelican's configuration files. While
+    # `pelican config {summary,dump}` makes this less necessary, it is still
+    # nice not having to remember to check multiple locations.
+    ConfigLocations:
+      - "/etc/pelican/config.d"
+

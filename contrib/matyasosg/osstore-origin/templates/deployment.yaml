@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "osstore-origin.fullname" . }}
+  labels:
+    {{- include "osstore-origin.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "osstore-origin.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "osstore-origin.labels" . | nindent 8 }}
+    spec:
+      containers:
+      - name: pelican
+        {{- with .Values.securityContext }}
+        securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- with .Values.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts:
+        - mountPath: /var/log/pelican
+          name: backend-data
+          subPath: {{ .Values.logPath }}
+        - mountPath: /mnt/origin
+          name: backend-data
+          subPath: {{ .Values.namespacePath }}
+        - mountPath: /etc/pelican/oidc-client-id
+          name: oidc-client
+          subPath: client-id
+        - mountPath: /etc/pelican/oidc-client-secret
+          name: oidc-client
+          subPath: client-secret
+        - mountPath: /opt/scitokens-server/var/storage
+          name: oa4mp-file-store
+        - mountPath: /etc/pelican/pelican.yaml
+          name: pelican-origin-yaml
+          subPath: pelican.yaml
+        - mountPath: /etc/pelican/config.d
+          name: pelican-origin-config-d
+        - mountPath: /etc/pelican/certificates/tls.crt
+          name: pelican-origin-cert
+          subPath: tls.crt
+        - mountPath: /etc/pelican/certificates/tls.key
+          name: pelican-origin-cert
+          subPath: tls.key
+        - mountPath: /etc/pelican/issuer-keys/issuer.pem
+          name: pelican-origin-keys
+          subPath: issuer.pem
+        - mountPath: /etc/pelican/shoveler
+          name: shoveler-token
+        - mountPath: /etc/pelican/server-web-passwd
+          name: web-ui-admin-password
+          subPath: server-web-passwd
+
+      - name: logrotate
+        image: hub.osg-htc.org/opensciencegrid/logrotate:24-release
+        imagePullPolicy: Always
+        resources:
+          limits:
+            cpu: 1
+            memory: 1Gi
+          requests:
+            cpu: 1
+            memory: 1Gi
+        securityContext:
+          privileged: false
+        volumeMounts:
+        - mountPath: /var/log/pelican
+          name: backend-data
+          subPath: {{ .Values.logPath }}
+        - mountPath: /etc/logrotate.d
+          name: pelican-origin-logrotate
+
+      enableServiceLinks: false
+      hostNetwork: true
+
+      nodeSelector:
+        kubernetes.io/hostname: {{ .Values.hostNode }}
+
+      tolerations:
+      - effect: NoSchedule
+        key: nautilus.io/reservation
+        value: osdf
+
+      volumes:
+      - name: backend-data
+        persistentVolumeClaim:
+          claimName: {{ .Values.volumes.backendData }}
+      - name: oa4mp-file-store
+        persistentVolumeClaim:
+          claimName: {{ include "osstore-origin.fullname" . }}-oa4mp-file-store
+      - name: oidc-client
+        secret:
+          secretName: {{ .Values.secrets.oidcClient }}
+      - name: pelican-origin-cert
+        secret:
+          secretName: {{ .Values.secrets.cert }}
+      - name: pelican-origin-keys
+        secret:
+          secretName: {{ .Values.secrets.keys }}
+      - name: shoveler-token
+        secret:
+          secretName: stashcache-shoveler-token
+      - name: web-ui-admin-password
+        secret:
+          secretName: osdf-web-pass-nrp
+      - name: pelican-origin-yaml
+        configMap:
+          name: {{ include "osstore-origin.fullname" . }}-origin-yaml
+      - name: pelican-origin-config-d
+        configMap:
+          name: {{ include "osstore-origin.fullname" . }}-config-d
+      - name: pelican-origin-logrotate
+        configMap:
+          name: {{ include "osstore-origin.fullname" . }}-logrotate

@@ -1,0 +1,77 @@
+# Default values for osstore-origin.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+
+# This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
+image:
+  repository: hub.osg-htc.org/pelican_platform/osdf-origin
+  # This sets the pull policy for images.
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+# This is to override the chart name.
+nameOverride: ""
+fullnameOverride: ""
+
+federation:
+  name: osdf
+  discoveryUrl: https://osg-htc.org
+
+securityContext:
+  capabilities:
+    add:
+    - SYS_PTRACE
+  privileged: false
+
+resources: {}
+  # We usually recommend not to specify default resources and to leave this as a conscious
+  # choice for the user. This also increases chances charts run on environments with little
+  # resources, such as Minikube. If you do want to specify resources, uncomment the following
+  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+  # limits:
+  #   cpu: 100m
+  #   memory: 128Mi
+  # requests:
+  #   cpu: 100m
+  #   memory: 128Mi
+
+volumes:
+  backendData: kennesaw-ceph-cache
+  oa4mpFileStore:
+    storageClassName: rook-ceph-block-east
+
+logPath: REDTOP/log
+namespacePath: REDTOP/namespace
+
+secrets:
+  oidcClient: osstore-kennesaw-redtop-cilogon-oidc-client
+  cert: osstore-kennesaw-redtop-osdf-origin-cert
+  keys: osstore-kennesaw-redtop-osdf-origin-keys
+
+hostNode: osgprdk8s01.kennesaw.edu
+webPort: 50095
+originPort: 50094
+
+hostname: osstore-kennesaw-redtop-origin.nationalresearchplatform.org
+xrootdSitename: OSSTORE_KENNESAW_REDTOP_ORIGIN
+
+logging:
+  level: "info"
+  subLevels: {}
+    # Ofs: "trace"
+    # Scitokens: "trace"
+    # Xrd: "trace"
+    # Xrootd: "info"
+
+namespaces:
+  writeGroups:
+  - "osstore-REDTOP-rw"
+  private:
+    prefix: "/REDTOP/private"
+    readGroups:
+    - "osstore-REDTOP-private-read"
+  public:
+    prefix: "/REDTOP/public"
+
